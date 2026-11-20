@@ -217,6 +217,20 @@ class TrainManiFlowUsbWorkspace(BaseWorkspace):
                 if cfg.training.use_ema:
                     policy = self.ema_model
                 policy.eval()
+                # self.model.compute_loss(batch, self.ema_model) below is ALWAYS the
+                # loss actually used for validation (self.model as student, self.ema_model
+                # as the consistency-distillation teacher -- that student/teacher
+                # relationship is intrinsic to this loss and must NOT be swapped to
+                # policy.compute_loss(...), since when use_ema=True that would make the
+                # model distill against itself, a degenerate/uninformative version of
+                # the consistency term). Previously only `policy` (==self.ema_model when
+                # use_ema=True) got .eval() called on it, never self.model itself -- so
+                # DiTX's dropout=0.1 stayed ACTIVE throughout "validation," since
+                # self.model.eval() was never called. Confirmed by direct trace: val_loss
+                # was measurably worse than train_loss largely due to this noise. Only
+                # self.model needs the extra eval() call; policy already covers the
+                # ema_model case for the sample/predict_action block below.
+                self.model.eval()
 
                 # rollout eval intentionally skipped -- see TODO above.
 
@@ -255,6 +269,7 @@ class TrainManiFlowUsbWorkspace(BaseWorkspace):
                         self.save_snapshot()
 
                 policy.train()
+                self.model.train()  # see note above the matching self.model.eval() call
 
                 wandb_run.log(step_log, step=self.global_step)
                 json_logger.log(step_log)

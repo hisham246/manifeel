@@ -29,9 +29,9 @@ policy:
   shape_meta: ${shape_meta}
 
   block_type: "DiTX"
-  n_layer: 6      # robotwin reference uses 12; smaller here as a starting point
+  n_layer: 12      # robotwin reference uses 12; smaller here as a starting point
   n_head: 8
-  n_emb: 384      # robotwin reference uses 768; smaller here as a starting point
+  n_emb: 768      # robotwin reference uses 768; smaller here as a starting point
   visual_cond_len: 1024
   qkv_bias: true
   qk_norm: true
@@ -139,7 +139,7 @@ training:
   resume: True
   lr_scheduler: cosine
   lr_warmup_steps: 500
-  num_epochs: ${eval:'int(50000 / ${n_demo})'}
+  num_epochs: 300
   gradient_accumulate_every: 1
   grad_clip_norm: 1.0
   use_ema: True
@@ -161,10 +161,21 @@ logging:
 
 checkpoint:
   topk:
-    monitor_key: train_loss
+    # Was train_loss -- that monitors how well the model memorizes the 40-demo train
+    # set, which is exactly the wrong signal once the model starts overfitting (train
+    # loss keeps falling long after val_loss has turned around and gotten worse --
+    # confirmed directly: val_loss bottomed out around epoch 10 at ~0.27, then rose to
+    # 1.1-1.5 by epoch 1050 while train_loss kept falling to ~0.01). topk-by-train_loss
+    # was specifically keeping the MOST overfit checkpoints and discarding the ones
+    # that generalized well. checkpoint_every/val_every are both 10 (aligned), so
+    # val_loss is always present in step_log whenever a checkpoint gets saved.
+    monitor_key: val_loss
     mode: min
-    k: 5
-    format_str: 'epoch={epoch:04d}-train_loss={train_loss:.3f}.ckpt'
+    # 300 epochs / checkpoint_every=10 -> 30 checkpoints saved over the run. k=30
+    # keeps all of them (TopKCheckpointManager only deletes once more than k have
+    # been saved), rather than pruning down to the best few.
+    k: 30
+    format_str: 'epoch={epoch:04d}-val_loss={val_loss:.3f}.ckpt'
   save_last_ckpt: True
   save_last_snapshot: False
 
