@@ -55,12 +55,15 @@ RUN pip install --force-reinstall --no-deps \
     --extra-index-url https://download.pytorch.org/whl/cu117 \
  && pip check || true
 
+# ManiFlow policy deps (timm's own torch pin is skipped on purpose: this image is torch 2.0.1 for Isaac Gym)
+RUN pip install --no-deps timm==1.0.11 safetensors
+
 # Bind-mounted repos are owned by the host user; let git (used by wandb) read them as root.
 RUN git config --global --add safe.directory '*'
 
 # Source trees are bind-mounted at /workspace; use PYTHONPATH instead of `pip install -e`
 # so nothing is lost when the container exits.
-ENV PYTHONPATH=/workspace/IsaacGym_Preview_TacSL_Package/isaacgym/python:/workspace/manifeel-isaacgymenvs:/workspace/diffusion_policy:/workspace/manifeel \
+ENV PYTHONPATH=/workspace/IsaacGym_Preview_TacSL_Package/isaacgym/python:/workspace/manifeel-isaacgymenvs:/workspace/diffusion_policy:/workspace/maniflow:/workspace/manifeel \
     LD_LIBRARY_PATH=/usr/local/lib/python3.8/dist-packages/torch/lib:${LD_LIBRARY_PATH}
 
 WORKDIR /workspace/manifeel
