@@ -30,7 +30,7 @@ CONTAINER_NAME=${CONTAINER_NAME:-train_diffusion_usb}
 # Optional: export WANDB_API_KEY in your host shell before running this script. Without
 # it, wandb.init(mode='online') fails immediately in a non-interactive container -- add
 # `logging.mode=disabled` to EXTRA_HYDRA_ARGS below to skip wandb entirely instead.
-WANDB_API_KEY=${WANDB_API_KEY:-}
+WANDB_API_KEY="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"
 EXTRA_HYDRA_ARGS=${EXTRA_HYDRA_ARGS:-}
 
 # -------------------------
