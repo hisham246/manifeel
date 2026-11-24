@@ -331,8 +331,9 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
             self._saving_thread.start()
         else:
             torch.save(payload, path.open('wb'), pickle_module=dill)
-        # Retain only the last three epochs
-        _prune_checkpoints(path.parent)
+        # keep_n was hardcoded to 3 here, independent of cfg.checkpoint.topk.k -- see the
+        # same fix applied to train_maniflow_usb_workspace.py's copy of this function.
+        _prune_checkpoints(path.parent, keep_n=self.cfg.checkpoint.topk.k)
         return str(path.absolute())
     
     def resume_training(self, cfg):
@@ -393,8 +394,8 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
                     return file
         return None
 
-def _prune_checkpoints(checkpoint_dir):
-    """Keep only the last three epoch checkpoints in the folder."""
+def _prune_checkpoints(checkpoint_dir, keep_n=3):
+    """Keep only the keep_n most recent epoch checkpoints in the folder."""
     checkpoint_files = list(checkpoint_dir.glob('*.ckpt'))
     # Extract epoch numbers from filenames using regex
     epoch_files = []
@@ -406,11 +407,11 @@ def _prune_checkpoints(checkpoint_dir):
             epoch_files.append((epoch, file))
     # Sort files by epoch number
     epoch_files.sort(key=lambda x: x[0], reverse=True)
-    # Remove files beyond the latest three epochs
-    if len(epoch_files) > 3:
-        print(f"Keeping checkpoints: {[f[0] for f in epoch_files[:3]]}")
-        print(f"Removing checkpoints: {[f[0] for f in epoch_files[3:]]}")
-        for _, file in epoch_files[3:]:
+    # Remove files beyond the latest keep_n epochs
+    if len(epoch_files) > keep_n:
+        print(f"Keeping checkpoints: {[f[0] for f in epoch_files[:keep_n]]}")
+        print(f"Removing checkpoints: {[f[0] for f in epoch_files[keep_n:]]}")
+        for _, file in epoch_files[keep_n:]:
             try:
                 file.unlink()
                 print(f"Deleted: {file}")

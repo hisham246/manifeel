@@ -310,7 +310,11 @@ class TrainManiFlowUsbWorkspace(BaseWorkspace):
             self._saving_thread.start()
         else:
             torch.save(payload, path.open('wb'), pickle_module=dill)
-        _prune_checkpoints(path.parent)
+        # keep_n was hardcoded to 3 here, entirely independent of cfg.checkpoint.topk.k --
+        # it silently deleted epoch 0/10/20 checkpoints out from under a prior run that
+        # asked to keep all of them. Now driven by the same k so there's one source of
+        # truth for how many checkpoints survive.
+        _prune_checkpoints(path.parent, keep_n=self.cfg.checkpoint.topk.k)
         return str(path.absolute())
 
     def resume_training(self, cfg):
@@ -363,7 +367,7 @@ class TrainManiFlowUsbWorkspace(BaseWorkspace):
         return None
 
 
-def _prune_checkpoints(checkpoint_dir):
+def _prune_checkpoints(checkpoint_dir, keep_n=3):
     checkpoint_files = list(checkpoint_dir.glob('*.ckpt'))
     epoch_files = []
     for file in checkpoint_files:
@@ -371,8 +375,8 @@ def _prune_checkpoints(checkpoint_dir):
         if match:
             epoch_files.append((int(match.group(1)), file))
     epoch_files.sort(key=lambda x: x[0], reverse=True)
-    if len(epoch_files) > 3:
-        for _, file in epoch_files[3:]:
+    if len(epoch_files) > keep_n:
+        for _, file in epoch_files[keep_n:]:
             try:
                 file.unlink()
             except Exception as e:
