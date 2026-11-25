@@ -118,7 +118,10 @@ training:
   # in epochs
   rollout_every: 10 # default: 50
   checkpoint_every: 1 # default: 50
-  val_every: 10000
+  # Was 10000 -- with only num_epochs=300 for this USB run, (epoch % val_every == 0)
+  # only ever fired at epoch 0 (trivially true), so val_loss was logged once and never
+  # again. 10 matches checkpoint_every's override and train_maniflow_usb.yaml's val_every.
+  val_every: 10
   sample_every: 10000 # default: 5
   # steps per epoch
   max_train_steps: null
