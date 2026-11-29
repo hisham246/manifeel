@@ -348,7 +348,7 @@ class TrainManiFlowUsbWorkspace(BaseWorkspace):
         return None
 
 
-def _prune_checkpoints(checkpoint_dir):
+def _prune_checkpoints(checkpoint_dir, keep=10):
     checkpoint_files = list(checkpoint_dir.glob('*.ckpt'))
     epoch_files = []
     for file in checkpoint_files:
@@ -356,8 +356,8 @@ def _prune_checkpoints(checkpoint_dir):
         if match:
             epoch_files.append((int(match.group(1)), file))
     epoch_files.sort(key=lambda x: x[0], reverse=True)
-    if len(epoch_files) > 3:
-        for _, file in epoch_files[3:]:
+    if len(epoch_files) > keep:
+        for _, file in epoch_files[keep:]:
             try:
                 file.unlink()
             except Exception as e:

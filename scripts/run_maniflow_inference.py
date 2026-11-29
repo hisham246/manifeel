@@ -33,10 +33,10 @@ def main():
     ap.add_argument('--checkpoint', '-c', required=True)
     ap.add_argument('--output-dir', '-o', default=None,
                     help='default: <run dir>/eval_output/<checkpoint name>_seed<seed>')
-    ap.add_argument('--n-test', type=int, default=4, help='parallel envs (each is one rollout); lower it if the GPU runs out of memory')
+    ap.add_argument('--n-test', type=int, default=5, help='parallel envs (each is one rollout); lower it if the GPU runs out of memory')
     ap.add_argument('--n-test-vis', type=int, default=None, help='how many of them to record as videos (default: all)')
     ap.add_argument('--max-steps', type=int, default=500, help='env steps per rollout (the benchmark default is 500)')
-    ap.add_argument('--seed', type=int, default=100000, help='env seed (initial conditions); the benchmark uses 100000')
+    ap.add_argument('--seed', type=int, default=44, help='env seed (initial conditions); the benchmark uses 100000')
     ap.add_argument('--fps', type=int, default=10)
     ap.add_argument('--isaacgym-cfg', default='isaacgym_config_usb.yaml')
     ap.add_argument('--device', default='cuda:0')
@@ -74,6 +74,9 @@ def main():
     original_compute_reward = task.compute_reward
     def compute_reward():
         original_compute_reward()
+        if 'first_plug' not in stats:  # scene right after the first reset: where each env starts
+            stats['first_plug'] = task.keypoints_plug.mean(1).clone()
+            stats['first_dist'] = torch.norm(task.keypoints_socket - task.keypoints_plug, dim=-1).mean(-1).clone()
         dist = torch.norm(task.keypoints_socket - task.keypoints_plug, dim=-1).mean(-1)
         stats['min_dist'] = torch.minimum(stats['min_dist'], dist)
         stats['last_dist'] = dist.clone()
@@ -97,6 +100,8 @@ def main():
     result = dict(checkpoint=str(ckpt), epoch=int(workspace.epoch), seed=args.seed, n_test=args.n_test,
                   max_steps=args.max_steps, success_rate=float(np.mean(successes)),
                   per_env_success=successes, closest_plug_socket_dist_mm=min_dist_mm, final_plug_socket_dist_mm=last_dist_mm,
+                  initial_plug_pos_mm=(stats['first_plug'] * 1e3).round().tolist(),
+                  initial_plug_socket_dist_mm=[round(float(x), 1) for x in stats['first_dist'] * 1e3],
                   success_threshold_mm=round(thresh_mm, 2), videos=videos, seconds=round(elapsed, 1))
     with open(out_dir / 'eval_result.json', 'w') as f:
         json.dump(result, f, indent=2)
