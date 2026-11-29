@@ -31,9 +31,14 @@ FORCE_KEYS = [('plug_socket_force', 'plug <- socket'), ('plug_left_elastomer_for
 
 def load_dataset(path):
     ds = zarr.open(path, 'r')
-    with open(path.rstrip('/') + '_report.json') as f:
-        report = [r for r in json.load(f) if r.get('written', True)]
     ends = ds['meta/episode_ends'][:]
+    report_path = path.rstrip('/') + '_report.json'
+    if os.path.exists(report_path):
+        with open(report_path) as f:
+            report = [r for r in json.load(f) if r.get('written', True)]
+    else:  # original (unregenerated) dataset: episode i was recorded with seed i
+        lengths = np.diff(np.concatenate([[0], ends]))
+        report = [dict(episode=i, length=int(n), success=None) for i, n in enumerate(lengths)]
     assert len(ends) == len(report), f'{len(ends)} episodes in the dataset but {len(report)} in the report'
     starts = np.concatenate([[0], ends[:-1]])
     entries = [dict(report[i], idx=i, start=int(starts[i]), end=int(ends[i])) for i in range(len(report))]
@@ -53,6 +58,8 @@ def select_entries(entries, episodes):
 
 def describe(e):
     c = e.get('chosen') or {}
+    if e['success'] is None:  # original dataset, no regeneration report
+        return f"episode {e['episode']} ({e['idx'] + 1} in dataset, {e['length']} steps) | original recording"
     return (f"episode {e['episode']} ({e['idx'] + 1} in dataset, {e['length']} steps) | stored: success={e['success']} "
             f"gain={c.get('gain')} drift={c.get('ee_pos_err_max_mm', float('nan')):.1f}mm "
             f"final keypoint dist={c.get('keypoint_dist_final_mm', float('nan')):.1f}mm")
@@ -75,10 +82,12 @@ def run_images(args, ds, entries):
         e = entries[i]
         s, en = e['start'], e['end']
         state['data'] = {k: ds['data'][k][s:en] for k, _ in IMAGE_KEYS}
-        state['forces'] = {k: np.linalg.norm(ds['data'][k][s:en], axis=1) for k, _ in FORCE_KEYS}
+        state['forces'] = {k: np.linalg.norm(ds['data'][k][s:en], axis=1) for k, _ in FORCE_KEYS if k in ds['data']}
         state['i'], state['t'] = i, 0
         ax_f.clear()
         for k, label in FORCE_KEYS:
+            if k not in state['forces']:
+                continue
             ax_f.plot(state['forces'][k], label=label)
         ax_f.set_xlabel('step'); ax_f.set_ylabel('|force| [N]'); ax_f.legend(loc='upper left', fontsize=8)
         state['cursor'] = ax_f.axvline(0, color='k', lw=1)
@@ -156,7 +165,8 @@ def run_sim(args, ds, entries):
                     return sys.stdin.readline().strip().lower()
 
         def play(e):
-            actions = ds['data/action_executed' if args.actions == 'executed' else 'data/action'][e['start']:e['end']]
+            key = 'data/action_executed' if args.actions == 'executed' and 'action_executed' in ds['data'] else 'data/action'
+            actions = ds[key][e['start']:e['end']]
             ref_state = ds['data/state'][e['start']:e['end']]
             set_seed(e['episode'], torch_deterministic=cfg.torch_deterministic)
             env.reset_idx(torch.arange(1)); env.compute_observations(); obs = env.reset()['obs']
@@ -169,9 +179,12 @@ def run_sim(args, ds, entries):
                 if args.min_step_time > 0:
                     time.sleep(max(0.0, args.min_step_time - (time.time() - t0)))
             final = keypoint_dist_mm()
-            print(f"  replay: success={final < thresh * 1e3} final keypoint dist={final:.1f}mm (threshold {thresh * 1e3:.2f}mm) "
-                  f"max drift vs stored path={max(drift):.1f}mm")
+            print(f"  replay ({key.split('/')[1]}): success={final < thresh * 1e3} final keypoint dist={final:.1f}mm "
+                  f"(closest {best:.1f}mm, threshold {thresh * 1e3:.2f}mm) max drift vs stored path={max(drift):.1f}mm")
+            results[e['episode']] = dict(success=bool(final < thresh * 1e3), success_any=bool(best < thresh * 1e3),
+                                         final_mm=round(final, 2), closest_mm=round(best, 2), max_drift_mm=round(max(drift), 2))
 
+        results = {}
         i = 0
         while 0 <= i < len(entries):
             e = entries[i]
@@ -186,6 +199,15 @@ def run_sim(args, ds, entries):
             elif cmd == 'p': i = max(0, i - 1)
             else: i += 1
 
+        if results:
+            n = len(results)
+            print(f"\nSUMMARY {args.dataset}: success at the last step {sum(r['success'] for r in results.values())}/{n}, "
+                  f"at any step {sum(r['success_any'] for r in results.values())}/{n} (threshold {thresh * 1e3:.2f}mm)")
+            if args.save_results:
+                with open(args.save_results, 'w') as f:
+                    json.dump(results, f, indent=1)
+                print('saved', args.save_results)
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -193,10 +215,12 @@ def main():
     ap.add_argument('--dataset', default='data/usb_quan_Aug05_contact_v3')
     ap.add_argument('--episodes', type=int, nargs='*', default=None, help='source episode numbers to show (default: all in the dataset)')
     ap.add_argument('--actions', choices=['executed', 'original'], default='executed',
-                    help='sim mode: action_executed (what generated the stored data) or the original teleop action')
+                    help='sim mode: action_executed (what generated the stored data) or the original teleop action; '
+                         'datasets without action_executed (the original one) always use action')
     ap.add_argument('--headless', action='store_true', help='sim mode: no viewer (for testing)')
     ap.add_argument('--no-wait', action='store_true', help='sim mode: do not wait for Enter between episodes')
     ap.add_argument('--min-step-time', type=float, default=0.0, help='sim mode: slow playback to at least this many seconds per step')
+    ap.add_argument('--save-results', default=None, help='sim mode: write per-episode replay results to this JSON')
     ap.add_argument('--fps', type=float, default=10.0, help='images mode: playback rate')
     ap.add_argument('--save-frame', default=None, help='images mode: save one frame of the first episode to this PNG and exit (for testing)')
     args = ap.parse_args()
