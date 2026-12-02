@@ -1,0 +1,35 @@
+name: visff_wrist_usb
+
+# Wrist camera + TacFF (tactile_force_field_right) + proprioception -- the ManiFeel paper's
+# visff_wrist observation set, on the USB dataset. No front/side cameras, no TacRGB.
+# Each rgb key gets its own from-scratch ResNet-18 via DualResNetObsEncoder.
+
+image_shape: &image_shape [3, 256, 256]
+shape_meta: &shape_meta
+  # acceptable types: rgb, low_dim
+  obs:
+    wrist:
+      shape: *image_shape
+      type: rgb
+    tactile_force_field_right:
+      shape: [3, 10, 14]
+      type: rgb
+    state:
+      shape: [7]
+      type: low_dim
+  action:
+    shape: [6]
+
+# No env_runner: rollouts go through scripts/run_maniflow_inference.py (IsaacGym, on a
+# non-Blackwell GPU), which reads shape_meta from the checkpoint.
+
+dataset:
+  _target_: manifeel.dataset.manifeel_dataset_equidp.ManifeelDataset
+  shape_meta: ${shape_meta}
+  zarr_path: ${dataset_path}
+  horizon: ${horizon}
+  pad_before: ${eval:'${n_obs_steps}-1'}
+  pad_after: ${eval:'${n_action_steps}-1'}
+  seed: 42
+  val_ratio: 0.02
+  max_train_episodes: 40

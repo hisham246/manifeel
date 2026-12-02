@@ -1,0 +1,37 @@
+# ManiFlow on wrist camera + TacFF + proprioception only (paper's visff_wrist set).
+# Same paper-matched settings as train_maniflow_usb_allcams.yaml (lr 8e-5, batch 8,
+# To/Ta/Tp 2/8/16); camera augmentations on wrist only, TacFF unaugmented.
+defaults:
+  - train_maniflow_usb
+  - override task: visff_wrist_usb
+  - _self_
+
+name: maniflow_usb_wrist
+
+# ManiFeel paper: lr 8e-5, batch size 8 for all experiments.
+optimizer:
+  lr: 8.0e-5
+
+dataloader:
+  batch_size: 8
+  num_workers: 4
+val_dataloader:
+  batch_size: 8
+
+policy:
+  obs_encoder:
+    # Paper's camera augmentations on wrist. TacFF gets none (color jitter is meaningless
+    # on force channels). The base config's `front` entry is merged in too but is unused:
+    # DualResNetObsEncoder only looks up transforms for keys present in shape_meta.
+    transforms_by_key:
+      wrist:
+        - type: RandomCrop
+          ratio: 0.95
+        - _target_: torchvision.transforms.RandomRotation
+          degrees: [-5.0, 5.0]
+          expand: false
+        - _target_: torchvision.transforms.ColorJitter
+          brightness: 0.3
+          contrast: 0.4
+          saturation: 0.5
+          hue: 0.08
