@@ -1,0 +1,34 @@
+I read the rollout script. It's on origin/master, pushed from your laptop; your local master here is 5 commits behind it. I also traced the full observation path in training and in rollout, and I couldn't find a mismatch:
+
+┌──────────────────────────────┬───────────────────────────────────────────────────────┬────────────────────────────────────────────────────────────────────────────────┐
+│            Check             │              Training (ManifeelDataset)               │ Rollout (run_maniflow_inference.py → ManifeelRunner → MultipleIsaacEnvWrapper) │
+├──────────────────────────────┼───────────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────────┤
+│ Config                       │ —                                                     │ Uses the checkpoint's own payload['cfg'], not the -n problem eval.py has       │
+├──────────────────────────────┼───────────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────────┤
+│ Obs keys                     │ front, tactile_force_field_right, state               │ Same, taken from the checkpoint's shape_meta                                   │
+├──────────────────────────────┼───────────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────────┤
+│ front                        │ float in [0, 1], 256×256, channels moved to the front │ Same. light_factor=1.0 in the USB config, so no darkening                      │
+├──────────────────────────────┼───────────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────────┤
+│ TacFF                        │ (10,14,3) → (3,10,14) by moving the channel axis      │ Same transform (shape[-1]==3 → moveaxis(-1,1))                                 │
+├──────────────────────────────┼───────────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────────┤
+│ state                        │ [ee_pos, ee_quat], 7 values                           │ Same, concatenated the same way                                                │
+├──────────────────────────────┼───────────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────────┤
+│ n_obs_steps / n_action_steps │ 2 / 8                                                 │ From the checkpoint's config                                                   │
+├──────────────────────────────┼───────────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────────┤
+│ Env config                   │ —                                                     │ isaacgym_config_usb.yaml, success threshold 7.99 mm                            │
+└──────────────────────────────┴───────────────────────────────────────────────────────┴────────────────────────────────────────────────────────────────────────────────┘
+
+So it doesn't look like a pipeline bug, and the dataset is effectively the same as the original. That points to the policy's closed-loop precision:
+
+- Very tight success margin. Even the demos only just make it: their final plug-to-socket distance is 1.0–7.9 mm against the 7.99 mm threshold. Your own replay report shows that replaying the demos' exact actions from the exact same starting state (no feedback correction) succeeded in only 39 of 49 episodes. A policy that is off by a few mm or a couple of degrees will press the plug into the socket edge and never get under the threshold.
+- Which checkpoint you rolled out. Validation loss bottoms out at epochs 20–30 and gets steadily worse after that. If you used latest_epoch240 or later, try the epoch-20/30 ones.
+- Small dataset: 40 demos for a sub-centimetre insertion task.
+
+eval_result.json (written next to the videos) separates "almost there" from "completely off". Please send me:
+
+- closest_plug_socket_dist_mm compared to initial_plug_socket_dist_mm:
+  - If the closest distance is about 8–15 mm, the policy reaches the socket and misses by a little. That's a precision problem: try earlier checkpoints, more demos, or more rollouts.
+  - If it's barely below the initial distance, the policy isn't heading to the socket at all. That would point to a real obs/action mismatch, and I'd dig deeper.
+- Which checkpoint epoch and how many envs (--n-test) you used. The default of 5 rollouts is too few to tell 0% apart from, say, 15%.
+
+One cheap test on your laptop: run the epoch-20 and epoch-30 ManiFlow checkpoints with --n-test 20 and compare their closest-distance numbers to the latest checkpoint's.
