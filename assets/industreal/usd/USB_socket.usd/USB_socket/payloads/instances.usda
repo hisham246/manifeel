@@ -1,0 +1,57 @@
+#usda 1.0
+(
+    customLayerData = {
+        string creator = "URDF USD Converter v0.3.2"
+    }
+    endTimeCode = 1000000
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    startTimeCode = 0
+    upAxis = "Z"
+)
+
+def Scope "Instances"
+{
+    def Xform "manifeel_usb_socket" (
+        prepend references = @./geometries.usd@</Geometries/manifeel_usb_socket>
+    )
+    {
+        over "manifeel_usb_socket" (
+            apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            custom rel material:binding
+            prepend rel material:binding = </Instances/manifeel_usb_socket/VisualMaterials/LightRed>
+        }
+
+        def Scope "VisualMaterials"
+        {
+            def Material "LightRed" (
+                instanceable = true
+                prepend references = @./materials.usda@</Materials/LightRed>
+            )
+            {
+            }
+        }
+    }
+
+    def Xform "manifeel_usb_socket_1" (
+        prepend references = @./geometries.usd@</Geometries/manifeel_usb_socket>
+    )
+    {
+        over "manifeel_usb_socket" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+            token visibility = "invisible"
+
+            def Scope "sdf"
+            {
+                custom string urdf:resolution = "128"
+            }
+        }
+    }
+}
+

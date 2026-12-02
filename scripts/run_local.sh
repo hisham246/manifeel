@@ -60,7 +60,8 @@ fi
 # -------------------------
 # Run inside Apptainer
 # -------------------------
-apptainer exec --nv --cleanenv --env LD_PRELOAD= "${REPO_ROOT}/${CONTAINER_FILE}" bash -ic "
+export NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,display,video
+apptainer exec --nvccli --cleanenv --env LD_PRELOAD=,PYTHONIOENCODING=UTF-8,LANG=C.UTF-8,LC_ALL=C.UTF-8 "${REPO_ROOT}/${CONTAINER_FILE}" bash -ic "
   set -e
   conda activate manifeel
   export LD_LIBRARY_PATH=\${CONDA_PREFIX}/lib:\${LD_LIBRARY_PATH}
