@@ -73,6 +73,19 @@ class ManifeelRunner(BaseImageRunner):
         self.max_steps = max_steps
         self.tqdm_interval_sec = tqdm_interval_sec
         self.tactile_size = tactile_size
+        # Per-key target (H, W) for the tactile cameras. Training (ManifeelDataset) resizes
+        # every rgb key to its shape_meta shape, so rollout must use that same shape --
+        # otherwise a policy trained on e.g. native 320x240 TacRGB would be fed 256x256 here.
+        # tactile_size is only the fallback for keys missing from shape_meta.
+        self.tactile_sizes = dict()
+        for key in ['left_tactile_camera_taxim', 'right_tactile_camera_taxim']:
+            if key in shape_meta['obs']:
+                self.tactile_sizes[key] = tuple(shape_meta['obs'][key]['shape'][1:])
+            else:
+                self.tactile_sizes[key] = tuple(tactile_size)
+            if key in shape_meta['obs'] and self.tactile_sizes[key] != tuple(tactile_size):
+                print(f"[ManifeelRunner] {key}: resizing to shape_meta {self.tactile_sizes[key]} "
+                      f"(H, W), not tactile_size {tuple(tactile_size)}")
     
     def run(self, policy: BaseImagePolicy):
         device = policy.device
@@ -114,14 +127,17 @@ class ManifeelRunner(BaseImageRunner):
                     # Shape should be (batch, T, C, H, W), range [0, 1]
                     data_temp = np_obs_dict[key]
                     B, T, C, H, W = data_temp.shape
+                    out_h, out_w = self.tactile_sizes[key]
+                    if (H, W) == (out_h, out_w):
+                        continue  # already at the trained resolution (e.g. native 320x240)
 
                     # Initialize resized data array
-                    resized_data = np.zeros((B, T, C, self.tactile_size[0], self.tactile_size[1]), dtype=data_temp.dtype)
+                    resized_data = np.zeros((B, T, C, out_h, out_w), dtype=data_temp.dtype)
 
                     for b in range(B):
                         for t in range(T):
                             for c in range(C):
-                                resized_data[b, t, c] = cv2.resize(data_temp[b, t, c], (self.tactile_size[1], self.tactile_size[0]), interpolation=cv2.INTER_LINEAR)
+                                resized_data[b, t, c] = cv2.resize(data_temp[b, t, c], (out_w, out_h), interpolation=cv2.INTER_LINEAR)
 
                     np_obs_dict[key] = resized_data
                     # print(f"{key} shape after resizing: ", np_obs_dict[key].shape)
