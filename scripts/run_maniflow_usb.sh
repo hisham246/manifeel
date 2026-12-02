@@ -23,6 +23,7 @@ NUM_EPOCH=${NUM_EPOCH:-1000}
 
 DATASET_PATH=${DATASET_PATH:-data/usb_quan_Aug05_contact_manifeel}
 TASK_NAME=${TASK_NAME:-visff_usb}
+CONFIG_NAME=${CONFIG_NAME:-train_maniflow_usb.yaml}  # e.g. train_maniflow_usb_allcams.yaml
 
 EXP_NAME=${EXP_NAME:-maniflow_usb_${NUM_DEMOS}demos}
 IMAGE=${IMAGE:-manifeel-isaaclab:latest}
@@ -45,7 +46,7 @@ OUT_DIR="data/outputs/${EXP_NAME}/${SEED}"
 
 HYDRA_ARGS=(
   "--config-dir=."
-  "--config-name=train_maniflow_usb.yaml"
+  "--config-name=${CONFIG_NAME}"
   "task=${TASK_NAME}"
   "exp_name=${EXP_NAME}"
   "dataset_path=${DATASET_PATH}"
@@ -76,6 +77,7 @@ docker run -d --gpus all \
   --ipc=host \
   -v "${REPO_ROOT}:/workspace/manifeel" \
   -e WANDB_API_KEY="${WANDB_API_KEY}" \
+  -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
   --entrypoint bash \
   "${IMAGE}" \
   -c "cd /workspace/manifeel && uv run isaaclab -p /workspace/manifeel/train.py ${HYDRA_ARGS[*]} ${EXTRA_HYDRA_ARGS}"

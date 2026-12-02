@@ -1,0 +1,48 @@
+# Same as train_maniflow_usb.yaml, but with the all-cameras + TacFF + TacRGB task and
+# the camera augmentations (crop / rotation / color jitter) extended to side and wrist.
+# Tactile keys stay unaugmented (color jitter is meaningless on force / gel images).
+defaults:
+  - train_maniflow_usb
+  - override task: allcams_tacff_tacrgb_usb
+  - _self_
+
+name: maniflow_usb_allcams
+
+# ManiFeel paper's diffusion-policy LR (Table: Lr 8e-5). ManiFlow's own AdamW betas /
+# weight decay are kept -- only the LR is a shared, comparable hyperparameter.
+optimizer:
+  lr: 8.0e-5
+
+# Sized for a 16 GB RTX 5070 Ti: measured peak allocated 13.5 GB at batch 32 (6.9 GB at
+# 8, 11.2 GB at 24). Tight -- if it OOMs, drop to 24.
+dataloader:
+  batch_size: 32
+  num_workers: 6
+val_dataloader:
+  batch_size: 32
+
+policy:
+  obs_encoder:
+    transforms_by_key:
+      side:
+        - type: RandomCrop
+          ratio: 0.95
+        - _target_: torchvision.transforms.RandomRotation
+          degrees: [-5.0, 5.0]
+          expand: false
+        - _target_: torchvision.transforms.ColorJitter
+          brightness: 0.3
+          contrast: 0.4
+          saturation: 0.5
+          hue: 0.08
+      wrist:
+        - type: RandomCrop
+          ratio: 0.95
+        - _target_: torchvision.transforms.RandomRotation
+          degrees: [-5.0, 5.0]
+          expand: false
+        - _target_: torchvision.transforms.ColorJitter
+          brightness: 0.3
+          contrast: 0.4
+          saturation: 0.5
+          hue: 0.08
