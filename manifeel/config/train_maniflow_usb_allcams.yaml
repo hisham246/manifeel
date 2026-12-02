@@ -13,13 +13,13 @@ name: maniflow_usb_allcams
 optimizer:
   lr: 8.0e-5
 
-# Sized for a 16 GB RTX 5070 Ti: measured peak allocated 13.5 GB at batch 32 (6.9 GB at
-# 8, 11.2 GB at 24). Tight -- if it OOMs, drop to 24.
+# ManiFeel paper: batch size 8 for all experiments (pairs with its lr 8e-5 above).
+# Measured peak allocated: 6.9 GB at batch 8, so two runs can share a 16 GB GPU (tightly).
 dataloader:
-  batch_size: 32
-  num_workers: 6
+  batch_size: 8
+  num_workers: 4
 val_dataloader:
-  batch_size: 32
+  batch_size: 8
 
 policy:
   obs_encoder:

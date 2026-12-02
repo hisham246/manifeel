@@ -69,7 +69,26 @@ docker logs -f train_maniflow_usb
 ```bash
 SEED=11 NUM_EPOCH=300 NUM_DEMOS=49 \
 CONFIG_NAME=train_maniflow_usb_allcams.yaml TASK_NAME=allcams_tacff_tacrgb_usb \
-EXP_NAME=maniflow_usb_allcams_alldemos CONTAINER_NAME=train_maniflow_allcams_s11 \
+EXP_NAME=maniflow_usb_allobs CONTAINER_NAME=train_maniflow_allcams_s11 \
 EXTRA_HYDRA_ARGS="+logging.entity=airlab_uw task.dataset.val_ratio=0.1" \
 ./scripts/run_maniflow_usb.sh
+```
+
+```bash
+for S in 11 12; do
+  SEED=$S NUM_EPOCH=300 NUM_DEMOS=49 \
+  CONFIG_NAME=train_maniflow_usb_allcams.yaml TASK_NAME=allcams_tacff_tacrgb_usb \
+  EXP_NAME=maniflow_usb_allobs CONTAINER_NAME=train_maniflow_allcams_s$S \
+  EXTRA_HYDRA_ARGS="+logging.entity=airlab_uw" \
+  ./scripts/run_maniflow_usb.sh
+  sleep 90   # let the first one reach its memory peak before starting the second
+done
+```
+
+```bash
+SEED=11 NUM_EPOCH=300 NUM_DEMOS=49 \
+TASK_NAME=allcams_tacff_tacrgb_usb \
+EXP_NAME=diffusion_usb_allobs CONTAINER_NAME=train_diffusion_allcams_s11 \
+EXTRA_HYDRA_ARGS="+logging.entity=airlab_uw" \
+./scripts/run_diffusion_usb.sh
 ```
