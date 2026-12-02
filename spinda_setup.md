@@ -64,3 +64,12 @@ docker images manifeel-isaaclab:latest
 cd manifeel && EXTRA_HYDRA_ARGS="logging.mode=disabled" ./scripts/run_maniflow_usb.sh
 docker logs -f train_maniflow_usb
 ```
+
+### 7. Launch training
+```bash
+SEED=11 NUM_EPOCH=300 NUM_DEMOS=49 \
+CONFIG_NAME=train_maniflow_usb_allcams.yaml TASK_NAME=allcams_tacff_tacrgb_usb \
+EXP_NAME=maniflow_usb_allcams_alldemos CONTAINER_NAME=train_maniflow_allcams_s11 \
+EXTRA_HYDRA_ARGS="+logging.entity=airlab_uw task.dataset.val_ratio=0.1" \
+./scripts/run_maniflow_usb.sh
+```
