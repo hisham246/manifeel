@@ -114,8 +114,7 @@ dataloader:
   # Without this, the trailing batch of every epoch can be smaller than batch_size
   # (whatever len(dataset) % batch_size leaves over) -- that undersized batch is what
   # triggered the recurring "degrees of freedom <= 0" warning from timm's fast_norm and,
-  # eventually, a permanently-NaN run. Val dataloader below keeps drop_last off (default)
-  # since no backward/step happens there -- no reason to throw away validation samples.
+  # eventually, a permanently-NaN run.
   drop_last: True
 
 val_dataloader:
@@ -124,6 +123,12 @@ val_dataloader:
   shuffle: False
   pin_memory: True
   persistent_workers: False
+  # Needed for validation too: ManiFlow's compute_loss sizes the flow and consistency
+  # sub-batches independently as int(B*0.75) and int(B*0.25), so a trailing batch of
+  # B<=3 gets an EMPTY consistency sub-batch, whose mean is NaN -- and one NaN batch makes
+  # the whole epoch's val_loss NaN (happened with val_ratio=0.1: 547 val samples -> last
+  # batch of 3). Costs at most batch_size-1 val samples per pass.
+  drop_last: True
 
 optimizer:
   _target_: torch.optim.AdamW
