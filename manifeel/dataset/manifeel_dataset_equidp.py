@@ -23,8 +23,24 @@ class ManifeelDataset(BaseImageDataset):
             n_obs_steps=2,
             seed=42,
             val_ratio = 0.0,
-            max_train_episodes=None
+            max_train_episodes=None,
+            n_obs_frames=None,
+            force_key=None,
+            contact_threshold=0.05
             ):
+        """
+        n_obs_frames: how many obs frames each sample returns. Defaults to n_obs_steps (the
+            policy's input length). CaMI's physics branch encodes K > n_obs_steps frames, so it
+            sets this to max(n_obs_steps, K); the policy itself still reads only the first
+            n_obs_steps.
+        force_key: zarr key of a force array [N, 3] (Newtons) used as CaMI's training-only force
+            signal, e.g. 'plug_socket_force'. When set, each sample also carries (top-level, NOT
+            under 'obs', so they never reach the encoder or the normalizer):
+              'force'          [horizon, 3]  raw force over the full action horizon
+              'contact_label'  [horizon]     1.0 where ||force|| > contact_threshold else 0.0
+            Both share the sampler's time axis with obs/action (same padding), so index j is the
+            same instant in every key.
+        """
         
         print('Data path:', zarr_path)
         assert os.path.isdir(zarr_path)
@@ -46,6 +62,10 @@ class ManifeelDataset(BaseImageDataset):
         print("rgb_keys", rgb_keys)
         print("lowdim_keys", lowdim_keys)
 
+        if n_obs_frames is not None:
+            if n_obs_frames < n_obs_steps:
+                raise ValueError(f"n_obs_frames ({n_obs_frames}) < n_obs_steps ({n_obs_steps})")
+            n_obs_steps = n_obs_frames   # from here on: how many obs frames each sample returns
         key_first_k = dict()
         if n_obs_steps is not None:
             # only take first k obs from images
@@ -55,6 +75,11 @@ class ManifeelDataset(BaseImageDataset):
         #TODO: Remove "_img" suffix from the camera view in upcoming demo data
         data_keys = rgb_keys + lowdim_keys
         data_keys.append('action')
+        if force_key is not None:
+            if force_key in data_keys:
+                raise ValueError(f"force_key '{force_key}' is also a policy obs key; CaMI's force "
+                                 "must be a separate, training-only signal")
+            data_keys.append(force_key)
         
         print("data_keys", data_keys)
     
@@ -87,6 +112,8 @@ class ManifeelDataset(BaseImageDataset):
         self.pad_before = pad_before
         self.pad_after = pad_after
         self.n_obs_steps = n_obs_steps
+        self.force_key = force_key
+        self.contact_threshold = contact_threshold
 
     def get_validation_dataset(self):
         val_set = copy.copy(self)
@@ -157,6 +184,11 @@ class ManifeelDataset(BaseImageDataset):
             'obs': obs_dict,
             'action': sample['action'].astype(np.float32) # T, 6
         }
+        if self.force_key is not None:
+            force = sample[self.force_key].astype(np.float32)             # (horizon, 3)
+            data['force'] = force
+            data['contact_label'] = (np.linalg.norm(force, axis=-1) > self.contact_threshold
+                                     ).astype(np.float32)                # (horizon,)
 
         # print(f"[degug1] Data structure: {data.keys()}")
         # print(f"[degug2] obs keys: {data['obs'].keys()}") 

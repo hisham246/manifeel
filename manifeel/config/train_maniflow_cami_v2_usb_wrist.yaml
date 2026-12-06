@@ -1,0 +1,9 @@
+# ManiFlow + CaMI V2 on wrist camera + TacFF + proprioception (the visff_wrist set).
+# train_maniflow_usb_wrist.yaml (paper-matched lr 8e-5 / batch 8, wrist-only camera augmentations)
+# + the CaMI policy/dataset settings in cami/v2.yaml.
+defaults:
+  - train_maniflow_usb_wrist
+  - cami: v2
+  - _self_
+
+name: maniflow_cami_v2_usb_wrist

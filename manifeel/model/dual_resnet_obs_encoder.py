@@ -100,6 +100,39 @@ class DualResNetObsEncoder(ModuleAttrMixin):
 
         return torch.cat(features, dim=-1)  # (B, N_keys*T*512) -- one combined vector
 
+    # ------------------------------------------------------------------ per-frame API (CaMI)
+    # forward() returns ONE flat vector ordered key-first ([front t0, front t1, tacff t0, ...]),
+    # so "the feature of frame j" is not directly addressable. CaMI supervises per-frame
+    # features, so these two methods expose them without touching forward(): encode_frames()
+    # gives [B, T, N_keys, 512] for any T, and frames_to_cond() flattens a [B, To, N_keys, 512]
+    # slice back into exactly the vector forward() would have produced for those To frames.
+    @property
+    def n_feature_keys(self) -> int:
+        return len(self.rgb_keys) + len(self.low_dim_keys)
+
+    @property
+    def frame_dim(self) -> int:
+        """Size of one frame's feature (all keys concatenated)."""
+        return self.n_feature_keys * 512
+
+    def encode_frames(self, obs_dict: Dict[str, torch.Tensor]) -> torch.Tensor:
+        """obs_dict values are [B, T, ...] for any T (not only n_obs_steps).
+        Returns [B, T, N_keys, 512]; key order matches forward(): rgb keys, then low_dim keys."""
+        B, T = next(iter(obs_dict.values())).shape[:2]
+        features = []
+        for key in self.rgb_keys:
+            f = self.rgb_encoders[key]({key: obs_dict[key]})            # (B, T*512)
+            features.append(f.reshape(B, T, 512))
+        for key in self.low_dim_keys:
+            x = obs_dict[key].reshape(B, T, -1).to(self.device)         # (B, T, dim)
+            features.append(self.low_dim_proj[key](x))                  # (B, T, 512)
+        return torch.stack(features, dim=2)
+
+    @staticmethod
+    def frames_to_cond(frames: torch.Tensor) -> torch.Tensor:
+        """[B, To, N_keys, 512] -> [B, N_keys*To*512], the same layout forward() returns."""
+        return frames.permute(0, 2, 1, 3).reshape(frames.shape[0], -1)
+
     @torch.no_grad()
     def output_shape(self):
         example = {}

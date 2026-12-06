@@ -21,6 +21,7 @@ import numpy as np
 import dill
 import threading
 import re
+import collections
 
 from diffusion_policy.workspace.base_workspace import BaseWorkspace
 from diffusion_policy.dataset.base_dataset import BaseImageDataset
@@ -185,6 +186,10 @@ class TrainManiFlowUsbWorkspace(BaseWorkspace):
                             self.optimizer.step()
                             self.optimizer.zero_grad()
                             lr_scheduler.step()
+                            # policies with state outside the optimizer (CaMI's momentum key
+                            # encoder) update it here; plain ManiFlow has no such hook.
+                            if hasattr(self.model, 'after_optimizer_step'):
+                                self.model.after_optimizer_step()
 
                         if cfg.training.use_ema:
                             ema.step(self.model)
@@ -237,18 +242,31 @@ class TrainManiFlowUsbWorkspace(BaseWorkspace):
                 if (self.epoch % cfg.training.val_every) == 0:
                     with torch.no_grad():
                         val_losses = list()
+                        val_totals = list()
+                        val_extra = collections.defaultdict(list)
                         with tqdm.tqdm(val_dataloader, desc=f"Validation epoch {self.epoch}",
                                 leave=False, mininterval=cfg.training.tqdm_interval_sec) as tepoch:
                             for batch_idx, batch in enumerate(tepoch):
                                 batch = dict_apply(batch, lambda x: x.to(device, non_blocking=True))
-                                val_loss, _ = self.model.compute_loss(batch, self.ema_model)
-                                val_losses.append(val_loss)
+                                val_total, val_dict = self.model.compute_loss(batch, self.ema_model)
+                                # val_loss (the checkpoint-selection metric) is the ManiFlow flow +
+                                # consistency loss only. Policies with auxiliary objectives (CaMI)
+                                # report it as 'policy_loss', so it stays comparable with the
+                                # baseline; for plain ManiFlow it is just the total loss.
+                                val_losses.append(val_dict.get('policy_loss', val_total.item()))
+                                val_totals.append(val_total.item())
+                                for k, v in val_dict.items():
+                                    val_extra[k].append(v)
                                 if (cfg.training.max_val_steps is not None) \
                                         and batch_idx >= (cfg.training.max_val_steps - 1):
                                     break
                         if len(val_losses) > 0:
-                            val_loss = torch.mean(torch.tensor(val_losses)).item()
+                            val_loss = float(np.mean(val_losses))
                             step_log['val_loss'] = val_loss
+                            if 'policy_loss' in val_extra:
+                                step_log['val_total_loss'] = float(np.mean(val_totals))
+                                for k, v in val_extra.items():
+                                    step_log[f'val_{k}'] = float(np.mean(v))
 
                 if (self.epoch % cfg.training.sample_every) == 0:
                     with torch.no_grad():

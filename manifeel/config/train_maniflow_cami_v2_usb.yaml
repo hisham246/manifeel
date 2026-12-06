@@ -1,0 +1,12 @@
+# ManiFlow + CaMI V2 on the USB insertion task (front + TacFF + state by default).
+#
+# train_maniflow_usb.yaml + the CaMI policy/dataset settings in cami/v2.yaml. Switch modality with
+# e.g. `task=visff_wrist_usb` (or use train_maniflow_cami_v2_usb_wrist.yaml to also get the wrist
+# camera augmentations). Control run on the same code path: policy.cami.enabled=false
+# (policy.cami.lcp.enabled=false / policy.cami.action.enabled=false give single-branch ablations).
+defaults:
+  - train_maniflow_usb
+  - cami: v2
+  - _self_
+
+name: maniflow_cami_v2_usb
