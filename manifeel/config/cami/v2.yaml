@@ -1,7 +1,9 @@
 # @package _global_
 # ManiFlow + CaMI V2 settings shared by the train_maniflow_cami_v2_usb*.yaml configs:
-#   * policy -> ManiFlowCaMIV2Policy with the cami block below (defaults mirror ManiFlowCaMIV2Config in
-#     the cami/robomimic repo; changes are marked "(manifeel)")
+#   * policy -> ManiFlowCaMIV2Policy with the cami block below. Defaults mirror ManiFlowCaMIV2Config in
+#     the cami/robomimic repo, except: the action branch uses the v2 variant (actions_force key,
+#     symmetric loss, force_profile negative weighting, executed snippet; as in
+#     maniflow_cami_v2_smoke.json), and changes for this dataset are marked "(manifeel)"
 #   * the dataset also returns `force` and `contact_label` (training-only, never policy inputs) and
 #     max(n_obs_steps, K) obs frames for the physics branch
 # the regenerated dataset with PhysX contact forces (plug_socket_force, plug_{left,right}_elastomer_force)
@@ -36,25 +38,26 @@ policy:
     # ---------------- action branch (additive) ----------------
     action:
       enabled: true                # false -> physics branch only (ablation)
-      loss_weight_state: 0.01      # lambda_s: obs_cond query (grad -> obs encoder + state_proj)
-      loss_weight_traj: 1.0        # lambda_t: snippet query (grad -> action_encoder only)
+      loss_weight_state: 0.01      # lambda_s (loss=ema only): obs_cond query (grad -> obs encoder + state_proj)
+      loss_weight_traj: 1.0        # lambda_t (loss=ema only): snippet query (grad -> action_encoder only)
       temperature: 0.07
-      snippet_horizon: 10          # H: a_{t+1..t+H}; needs n_obs_steps + H <= horizon
+      snippet_horizon: 10          # H (snippet_align=next only): a_{t+1..t+H}; needs n_obs_steps + H <= horizon
       contrastive_dim: 128
       state_proj_hidden_dims: [128]
       snippet_hidden_dim: 256
       snippet_num_layers: 1
       key_proj_hidden_dims: [128]
-      momentum: 0.995
+      momentum: 0.995              # EMA key encoder (loss=ema only)
       negative_mode: marginal
       contact_definition: window   # "window": any contact in the snippet | "anchor": label at t
-      # v2 options. Defaults reproduce v1 exactly.
-      key_inputs: actions          # "actions" | "actions_force": key sees [a_k, |f_k| scaled, contact_k]
-      loss: ema                    # "ema": L_state + L_traj with EMA key | "symmetric": CLIP-style, no EMA
+      # v2 options. Defaults are the v2 variant (robomimic maniflow_cami_v2_smoke.json); the v1 behaviour
+      # is key_inputs=actions loss=ema neg_weighting=none snippet_align=next.
+      key_inputs: actions_force    # "actions" | "actions_force": key sees [a_k, |f_k| scaled, contact_k]
+      loss: symmetric              # "ema": L_state + L_traj with EMA key | "symmetric": CLIP-style, no EMA
       loss_weight_sym: 0.01        # weight of L_sym when loss = "symmetric"
-      neg_weighting: none          # "none" | "force_profile": W_kl = 1 - exp(-D_kl / tau_c)
-      neg_weight_tau: 1.0
-      snippet_align: next          # "next": a_{t+1..t+H} | "executed": a_{t..t+Ta-1}, the executed chunk
+      neg_weighting: force_profile # "none" | "force_profile": W_kl = 1 - exp(-D_kl / tau_c)
+      neg_weight_tau: 1.0          # tau_c = neg_weight_tau * batch median of D_kl
+      snippet_align: executed      # "next": a_{t+1..t+H} | "executed": a_{t..t+Ta-1}, the executed chunk
 
 task:
   dataset:
